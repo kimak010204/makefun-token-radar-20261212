@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token Launch Radar — pre-token protocols ranked by implied value</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="sweep" aria-hidden="true"><span></span></div>
+    <div>
+      <h1>Token Launch Radar</h1>
+      <p class="tagline">Protocols that record no token yet, ranked by what a launch could be worth — and how to farm each one.</p>
+    </div>
+  </div>
+  <div class="snapshot" id="snapshot-meta"></div>
+</header>
+
+<section class="stats" id="stats"></section>
+
+<nav class="tabs" role="tablist">
+  <button id="tab-board" class="tab active" type="button">Pre-token board</button>
+  <button id="tab-live" class="tab" type="button">Already trading <span class="tab-note">calibration set</span></button>
+  <button id="tab-model" class="tab" type="button">Value model</button>
+</nav>
+
+<main>
+  <section id="view-board">
+    <div class="controls">
+      <label class="search">
+        <span>Search</span>
+        <input id="q" type="search" placeholder="Protocol, slug or chain…" autocomplete="off">
+      </label>
+      <label>
+        <span>Category</span>
+        <select id="f-category"></select>
+      </label>
+      <label>
+        <span>Cohort</span>
+        <select id="f-cohort">
+          <option value="all">All pre-token</option>
+          <option value="watchlist">Watchlist (≥ $50M, no token)</option>
+          <option value="early">Beyond the watchlist</option>
+        </select>
+      </label>
+      <label>
+        <span>Chain</span>
+        <select id="f-chain"></select>
+      </label>
+      <label>
+        <span>Sort by</span>
+        <select id="f-sort">
+          <option value="rank">Implied value (rank)</option>
+          <option value="tvl">TVL</option>
+          <option value="change">7-day growth</option>
+          <option value="age">Longest without a token</option>
+          <option value="multiple">Category multiple</option>
+        </select>
+      </label>
+      <p class="count" id="count"></p>
+    </div>
+
+    <div class="layout">
+      <div class="tablewrap">
+        <table id="board">
+          <thead>
+            <tr>
+              <th data-sort="rank" class="num sortable">#</th>
+              <th>Protocol</th>
+              <th>Category</th>
+              <th class="num sortable" data-sort="tvl">TVL</th>
+              <th class="num sortable" data-sort="change">7d</th>
+              <th class="num sortable" data-sort="age">No-token age</th>
+              <th class="num sortable" data-sort="multiple">×TVL</th>
+              <th class="num sortable" data-sort="rank">Implied value</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <p class="empty" id="empty" hidden>No protocol matches those filters. Clear the search or widen the cohort.</p>
+      </div>
+      <aside id="detail" class="detail" aria-live="polite"></aside>
+    </div>
+  </section>
+
+  <section id="view-live" hidden>
+    <p class="lede">These protocols already trade, so the market — not the model — sets their value.
+    They are kept off the ranked board and used only to calibrate it: each category's multiple is the
+    median market-cap-to-TVL ratio of its live peers, shrunk toward the global median when the sample is thin.</p>
+    <div class="tablewrap">
+      <table id="live-table">
+        <thead>
+          <tr>
+            <th>Protocol</th><th>Token</th><th>Category</th>
+            <th class="num">TVL</th><th class="num">Market cap</th><th class="num">Mcap / TVL</th><th class="num">7d</th>
+          </tr>
+        </thead>
+        <tbody id="live-rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="view-model" hidden>
+    <div class="model-grid">
+      <article class="card">
+        <h2>The formula</h2>
+        <p class="formula">implied value = TVL × category multiple × growth factor × longevity factor</p>
+        <ul class="model-list">
+          <li><strong>Category multiple.</strong> Median market-cap/TVL of live-token protocols in the same
+          category, blended with the global median as
+          <code>(n × category median + 12 × global median) / (n + 12)</code> and clamped to [0.02, 1.5].
+          Twelve pseudo-observations keep a category with a single live peer from pricing a whole
+          board off one token.
+          Calibration ratios are winsorised to [0.01, 3] so one outlier token cannot bend a category.</li>
+          <li><strong>Growth factor.</strong> <code>1 + 0.35 × tanh(change_7d / 25)</code> — a smooth,
+          bounded read of the seven-day TVL move, from 0.65× to 1.35×. Unreported growth counts as flat.</li>
+          <li><strong>Longevity factor.</strong> <code>0.75 + 0.45 × (1 − exp(−age_days / 540))</code> —
+          a protocol that has run for years with no token has proven demand a launch can price.
+          Unknown listing date counts as a neutral 0.95.</li>
+          <li><strong>Rounding.</strong> Implied values are rounded to the nearest $1,000. The model
+          claims an order of magnitude, not false precision.</li>
+        </ul>
+        <p>Every input comes from the sealed snapshot — TVL, seven-day change, listing date, category,
+        and the live peers' market caps. No protocol name is special-cased; the same function scores
+        every row, and each row's detail view shows its own arithmetic.</p>
+      </article>
+      <article class="card">
+        <h2>Who is on the board</h2>
+        <ul class="model-list">
+          <li><strong>Watchlist first.</strong> All 40 watchlist protocols (TVL ≥ $50M, no token recorded)
+          are covered and badged.</li>
+          <li><strong>Then the early field.</strong> Every other protocol that records no token is ranked
+          too, down to the snapshot's $5M floor — the radar's job is finding launches before they are obvious.</li>
+          <li><strong>Excluded:</strong> wrapped, staked and bridged products, exchange balance sheets and
+          versioned pools of protocols whose token already trades. Their launch, if any, already happened
+          under another name.</li>
+          <li><strong>Already trading</strong> protocols sit in their own tab as the calibration set,
+          priced by the market, never mixed into the ranking.</li>
+        </ul>
+        <h2>Reading the numbers</h2>
+        <p>“Records no token” is DefiLlama's record, not proof a token does not exist. An implied value is
+        this board's claim about what a token would be worth if the protocol's record stayed as it is —
+        not a prediction that one will launch, or when. Farm plans assume a points-or-snapshot launch and
+        are sized to be cheap enough to run across many protocols at once.</p>
+      </article>
+      <article class="card wide">
+        <h2>Calibration by category</h2>
+        <p id="calibration-note"></p>
+        <div class="tablewrap">
+          <table id="calibration-table">
+            <thead><tr><th>Category</th><th class="num">Live peers</th><th class="num">Median mcap/TVL</th><th class="num">Multiple used</th></tr></thead>
+            <tbody id="calibration-rows"></tbody>
+          </table>
+        </div>
+      </article>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p id="foot-source"></p>
+  <p>Implied value is a model output, not financial advice. Verify a protocol's own announcements before
+  depositing, and never pay to claim an airdrop.</p>
+</footer>
+
+<script src="../data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
